@@ -1,0 +1,60 @@
+% !TeX program = xelatex
+\documentclass[11pt]{article}
+% Compile with XeLaTeX or LuaLaTeX; pdfLaTeX uses kotex's legacy path.
+\usepackage[preprint]{acl}
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{kotex}
+  \usepackage{times}
+\else
+  \usepackage{fontspec}
+  \usepackage{kotex}
+  \IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}}{\setmainfont{texgyretermes-regular.otf}}
+  \IfFontExistsTF{Arial}{\setsansfont{Arial}}{\setsansfont{texgyreheros-regular.otf}}
+  \IfFontExistsTF{Menlo}{\setmonofont{Menlo}}{\setmonofont{texgyrecursor-regular.otf}}
+  \IfFontExistsTF{AppleGothic}{\setmainhangulfont{AppleGothic}}{
+    \IfFontExistsTF{Noto Sans CJK KR}{\setmainhangulfont{Noto Sans CJK KR}}{
+      \IfFontExistsTF{NanumGothic}{\setmainhangulfont{NanumGothic}}{}
+    }
+  }
+\fi
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,array}
+\usepackage{amsmath,amssymb}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage{listings}
+\usepackage{placeins}
+\lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,columns=fullflexible,keepspaces=true}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\setlength{\emergencystretch}{1.5em}
+% Keep the user's existing 9.5 pt body size. The supplied acl.sty is unchanged.
+\AtBeginDocument{\renewcommand{\normalsize}{\fontsize{9.5pt}{12pt}\selectfont}\normalsize}
+\captionsetup{font=small}
+\hypersetup{hidelinks,pdftitle={GrantFlow 프로토콜 설계}}
+\tikzset{gfbox/.style={draw,rounded corners=2pt,fill=black!3,align=center,inner sep=4pt},
+gfarr/.style={-{Latex[length=2mm]},thick},gftxt/.style={font=\footnotesize,align=center}}
+
+\title{GrantFlow 수신자 허가에 기반한\\데이터센터 전송 프로토콜 설계}
+\author{CS168 Project 3 \\ Data Center Backbone}
+\date{}
+
+\begin{document}
+\input{sections/00-abstract}
+\input{sections/01-requirements}
+\input{sections/02-network-model}
+\input{sections/03-design-overview}
+\input{sections/04-packet-format}
+\input{sections/05-receiver-grants}
+\input{sections/06-sender-scheduling}
+\input{sections/07-receiver-completion}
+\input{sections/08-loss-recovery}
+\input{sections/09-timers}
+\input{sections/10-correctness}
+\input{sections/11-evaluation}
+\input{sections/12-limitations}
+\input{sections/13-references}
+\end{document}

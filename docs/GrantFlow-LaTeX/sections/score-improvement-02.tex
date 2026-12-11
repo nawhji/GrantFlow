@@ -1,0 +1,47 @@
+% !TeX root = ../main.tex
+\subsection{2차 개선: v5 헤더 축소와 회귀 검사}
+이 절은 앞의 2026-11-26 기준본 유지 감사 이후의 새 실험이다. 시작 시 실제 로컬 파일은 1초 hint 후보였으며 SHA-256은 다음과 같다.
+\begin{lstlisting}
+9ed5285f2256185154afdeb0cd1b9a72de152f5e640d1ebfe044911add67dbd5
+\end{lstlisting}
+처음의 0.5초 hint 기준본도 보존했다. 사용자가 보고한 Gradescope 점수는 28.611/30이며 이번 후보의 새 채점 결과는 없다. 7.611/9는 점수이며 실제 평균 slowdown이 아니다. 숨겨진 분포나 점수 집계식을 추정하지 않는다.
+
+\paragraph{변경과 기각 후보.}
+초기 pacing 증가, SRPT/복구 우선순위, STATUS 단축, 관측 RTT 기반 query 및 coding을 끈 stream/window 변경을 각각 시험했다. 제어 압축과 고정 compact 150ms 조합은 전체 회귀에서 129개 개선과 21개 후퇴를 보였지만 새 overhead 실패 2개를 만들어 기각했다. 관측 RTT를 이용한 단축도 새 overhead 실패가 있었다. 최종 검토한 v5는 초기 속도, grant, DATA token 및 복구 타이머를 유지하고 헤더를 줄인다.
+
+v5의 version/type를 각각 4 bits, rate hint를 1 byte로 표현하여 공통 헤더를 20에서 18 bytes로 줄였다. ID, 길이, 두 arg는 모두 uint32 그대로다. MTU 1472 bytes 내 DATA 원본은 최대 1454 bytes이며, 2905-byte 메시지는 3개가 아닌 2개 조각으로 전송된다. compact STATUS/REPAIR는 7/11 bytes이고 DATA/DONE은 기존 5 bytes를 유지한다. 원본 bytes를 복제하거나 예상 payload를 생성하지 않는다. 후보 SHA-256은 다음과 같다.
+\begin{lstlisting}
+2edcb3206eeba9ee2520ade9a583f9cea41be8c831508d7451be21b3ecdd5434
+\end{lstlisting}
+
+\paragraph{공식 지표와 재사용 출처.}
+각 전체 group ID의 step/ideal을 평균한 공식 \texttt{steps.slowdown.mean}으로 비교했다. flow 간 round 번호를 합친 시간은 보조 열이다. evaluator, 네트워크 및 공식 임계치는 바꾸지 않았다. ns-3 3.48의 같은 engine과 evaluator 해시를 확인했다. 현재 기준본과 정확히 같은 코드/입력/seed 결과 2257개는 이전 실험에서 재사용하고, 제어만 축소한 변형과 v5는 각각 2257개를 새로 실행했다. 따라서 이 비교의 새 ns-3 실행은 4514회다. 재사용 identity와 원본 result의 SHA를 각각 연결하며 재사용을 새 실행으로 표시하지 않는다. 기존 corpus는 이미 살펴본 회귀 자료이며 독립 검증이 아니다.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{lrr}
+\toprule
+일반 2253조건 & 현재 기준본 & v5 \\
+\midrule
+전량 전달 & 2253 & 2253 \\
+corrupt / duplicates / crash & 0/0/0 & 0/0/0 \\
+공식 세 지표 동시 충족 & 1118/2181 & 1120/2181 \\
+slowdown N/A & 72 & 72 \\
+overhead 초과 & 251 & 247 \\
+\bottomrule
+\end{tabular}
+\caption{영구단절 대조군 4개를 분리한 전체 회귀. 통과 횟수는 Gradescope 점수가 아니다.}
+\end{table}
+
+1\% 넘는 공식 slowdown 개선 248개, 후퇴 218개이며 동시 충족 새 통과 19개, 새 실패 17개다. 기존 overhead 통과에서 새 실패는 0개다. 1\%는 보고 구간이며 공식 합격선이 아니다. 실제 group별 평균/최대 완료 시간, slowdown 차이/비율, overhead 여유, 전달/손상/중복/crash 및 모든 전이는 새 실험 아카이브에 보존했다.
+
+선택 후 새 seed 907/911/919와 새로운 크기 및 1454-byte fragment 경계 2907/2908/2909 bytes를 포함한 69개 조건으로 검증했다. 이 검증에서는 1\% 넘는 개선 8개, 후퇴 9개, 동시 새 통과 2개, 새 실패 0개, 새 overhead 실패 0개였다. 전체 회귀를 본 뒤 고른 최악 후퇴와 새 통과/실패의 후속 seed는 원인 확인용 재현이며 독립 검증이라고 부르지 않는다. 같은 seed도 다른 발송 순서에서 같은 packet을 잃는 것을 보장하지 않는다. 큰 후퇴 사례도 보고하며 모든 조건에서 개선됐다고 주장하지 않는다.
+
+\paragraph{정확성과 시험 해석.}
+원본 v3 레이아웃을 가정한 기존 테스트에서는 94개가 통과했고 두 고정 레이아웃 검사가 불일치했다. 하나는 DATA/DONE 두 헤더가 20 bytes씩이라 기대한 wire 비용 1120 bytes가 실제 1116 bytes로 줄어든 경우이고, 다른 하나는 옛 byte 2--3에 rate hint를 덮어쓴 검사다. 원본 테스트는 보존한 채 별도 v5 복사본에서 실제 HEADER 크기로 비용을 계산하고 pack/unpack으로 hint를 주입하여 같은 무허가/무진행 불변식을 검사했으며 96개를 통과했다. 새 wire 계약 50개와 uint32/MTU/window 경계 검사 25개도 통과했다. 두 축소 후보는 각각 callback fault sequence 512개를 통과했다. callback 시간은 ns-3 성능 결과와 구분한다.
+
+공개 basic은 새로 실행했으며 표와 raw 결과를 보존했다. trace 버전은 별도 파일이고 제출 후보에는 진단 로그가 없다. offer, 실제 DATA 도착과 deliver를 기준으로 완료 경로를 설명하며, deliver 뒤 DONE 정리 지연이나 겹치는 대기를 slowdown 개선으로 더하지 않는다.
+
+\paragraph{판단과 보존.}
+안전성 gate와 새 strict 통과 근거를 통과하여 v5를 사용자 시험 제출 후보로 채택한다. 일부 slowdown 후퇴와 채점 불확실성은 남아 있다.
+현재 파일의 이전 버전은 rollback/protocol.py, 시험 후보는 submission/protocol.py로 보존한다. 이전 실험과 Stage 0/1 제출 글/PDF는 수정하지 않았다. 기존 글꼴 및 본문 9.5 pt 설정은 유지한다. 자세한 변경, 실패 후보, 조건별 표, seed, hash와 새/재사용 실행 분류는 runs/grantflow-score-improvement-02/REPORT.md와 wire-corpus에 있다. 새 Gradescope 결과 없이 점수 상승, 기존 만점 항목 유지, 최적성 또는 만점을 확정하지 않는다.

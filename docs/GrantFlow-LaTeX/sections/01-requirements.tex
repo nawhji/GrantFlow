@@ -1,0 +1,87 @@
+% !TeX root = ../main.tex
+\section{과제의 요구사항과 문제 정의}
+\label{sec:01-requirements}
+
+\subsection{구현 대상과 제출 범위}
+
+CS168 Project 3의 구현 대상은 제공된 ns-3 네트워크에서 동작하는 전송 계층 프로토콜이다. 선택한 시나리오는 LLM training을 위한 Data Center Backbone이며, 코드의 시나리오 식별자는 datacenter이다. 애플리케이션은 송신자에게 목적지와 원본 메시지를 전달하고, 수신자는 네트워크를 통해 받은 바이트를 재조립하여 애플리케이션에 전달한다. 네트워크 토폴로지와 링크 설정은 과제에서 제공한다. 구현자는 전송 순서, 패킷 형식, 흐름 제어 및 손실 복구를 설계한다.
+
+\begin{table}[t]
+\centering
+\fontsize{8.2pt}{10.5pt}\selectfont
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\linewidth}{@{}YY@{}}
+\toprule
+\textbf{항목} & \textbf{요구사항} \\
+\midrule
+제출물 & protocol.py 한 파일 \\
+Stage 2 & 구현 및 제출, 정확성 10점과 성능 20점 \\
+Stage 3 & 평가 결과에 따른 개선 및 재제출, 정확성 10점과 성능 30점 \\
+정확성 평가 & 정상 네트워크에서 종료까지 실행하고 모든 메시지를 정확한 ID와 원본 바이트로 전달 \\
+성능 평가 & 같은 시나리오의 숨겨진 workload에서 전달률, 단계 완료 시간, 통신 비용 측정 \\
+\bottomrule
+\end{tabularx}
+\caption{구현 대상과 제출 범위}
+\label{tab:01-requirements-1}
+\end{table}
+
+
+제출 모듈은 \texttt{SCENARIO="datacenter"}, Sender subclass를 가리키는 \texttt{SENDER}, Receiver subclass를 가리키는 \texttt{RECEIVER}를 export한다. 제공 실행기나 평가기를 변경하지 않고 공개 endpoint API를 통해 송수신한다. 이 문서의 실험 도구와 LaTeX 파일은 제출 코드에 포함하지 않는다.
+
+이 문서는 Stage 2와 3의 구현 명세이다. Stage 1의 2페이지 제출 문서를 대체하지 않는다. 공식 과제 안내는 Stage 0과 1의 제출 글을 본인의 말로 작성하도록 규정하며, Stage 2와 3에서는 AI 구현 도구의 사용을 허용한다 \citep{course}.
+
+\subsection{최적화 목표}
+
+학습 단계에서는 모든 메시지가 도착해야 데이터 교환이 완료된다. 따라서 평균 메시지 지연이 낮더라도 소수 메시지의 복구가 늦으면 전체 단계가 지연된다. GrantFlow는 정확한 전달을 전제로 단계 완료 시간과 통신 비용을 줄이는 것을 목표로 한다.
+
+\begin{table*}[t]
+\centering
+\fontsize{8.2pt}{10.5pt}\selectfont
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\linewidth}{@{}YYYY@{}}
+\toprule
+\textbf{지표} & \textbf{정의} & \textbf{목표} & \textbf{성능 점수 비중} \\
+\midrule
+reliability.min\_ratio & 정확한 ID와 바이트로 전달된 메시지의 비율 & 1.0 & 40\% \\
+step\_slowdown.mean\_max & 단계별 실제 완료 시간을 이상적 최소 시간으로 나눈 값의 평균 & 2.5 이하 & 45\% \\
+overhead.max\_ratio & 양쪽 endpoint가 보낸 wire bytes를 전달된 원본 bytes로 나눈 값 & 1.30 이하 & 15\% \\
+\bottomrule
+\end{tabularx}
+\caption{최적화 목표}
+\label{tab:01-requirements-2}
+\end{table*}
+
+
+현재 구현은 공개 기본 workload의 세 목표를 충족하지만, 전체 로컬 시험군에서 세 목표를 동시에 충족하지는 못한다. 이 문서에서 기본 workload의 통과를 전체 성능 목표의 달성으로 해석하지 않는다.
+
+성능 평가는 지표별 부분 점수를 부여한다. 세 목표의 동시 충족 횟수는 이 문서의 엄격한 진단 지표이며 공식 점수 계산식 자체가 아니다. 숨겨진 workload는 공개 기본 workload보다 길거나 손실·링크 이벤트가 더 가혹할 수 있다. 공개 정상 workload의 정확성 통과와 숨겨진 성능 평가는 구분한다. 위 비중은 datacenter 성능 항목 내의 배분이다. 정확성 점수와 성능 점수의 총량은 Stage 2와 Stage 3에서 다르다. 제어 패킷, 재전송 및 헤더도 통신 비용에 포함되므로 손실을 줄이기 위한 제어가 오히려 overhead를 증가시킬 수 있다.
+
+\subsection{실행 모델과 구현 경계}
+
+송신자는 on\_app\_data(msg)에서 msg\_id, payload, dst, size, offered\_s, deadline\_s를 받는다. offered\_s는 현재 메시지의 제공 시각이며 미래의 일정이 아니다. 수신자는 on\_datagram(data, addr)에서 받은 데이터만 사용하여 원본을 복구한다. Sender와 Receiver는 독립된 endpoint이며 내부 상태를 공유하지 않는다. 라운드 ID와 미래 메시지 일정은 애플리케이션 callback에 제공되지 않는다. 따라서 프로토콜은 라운드 경계를 안다고 가정하지 않고 메시지 도착과 패킷 수신에 반응한다.
+
+\begin{table}[t]
+\centering
+\fontsize{8.2pt}{10.5pt}\selectfont
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\linewidth}{@{}YY@{}}
+\toprule
+\textbf{제공 API} & \textbf{프로토콜에서의 사용} \\
+\midrule
+send\_datagram(data, to) & 헤더와 body로 구성된 데이터그램 전송 \\
+set\_timer(name, delay\_s) & pacing 및 재시도 시각 예약 \\
+cancel\_timer(name) & 불필요해진 타이머 취소 \\
+now() & 시뮬레이터의 wire seconds 확인 \\
+deliver(msg\_id, payload) & 완성된 원본 메시지를 애플리케이션에 전달 \\
+delivered(msg\_id) & 이미 전달한 메시지의 중복 처리 방지 \\
+\bottomrule
+\end{tabularx}
+\caption{실행 모델과 구현 경계}
+\label{tab:01-requirements-3}
+\end{table}
+
+
+API 데이터그램의 최대 길이는 1472 bytes이다. 이 한도는 과제의 실행 제약이다. 이후의 5-byte compact 헤더, 20-byte 공통 헤더, 1452-byte 분할, 허가 예산과 타이머 값은 GrantFlow의 설계 선택이며 과제에서 지정한 패킷 형식이 아니다. 수신자는 평가기의 expected 메시지나 payload 생성기를 사용하여 수신하지 않은 바이트를 복원해서는 안 된다. 제출 코드의 공통 헤더, 인코더, Sender와 Receiver 구현은 모두 protocol.py 안에 둔다 \citep{api}.

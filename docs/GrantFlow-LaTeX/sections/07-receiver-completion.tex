@@ -1,0 +1,43 @@
+% !TeX root = ../main.tex
+\section{수신과 완료 처리}
+\label{sec:07-receiver-completion}
+
+receiver는 메시지별로 출처, 전체 크기, 전체 조각 수, grant\_end, 수신 조각과 누락 번호를 관리한다. 처음 받은 DATA만 저장하고, 중복 DATA는 재조립과 예산 회계에 반영하지 않는다. 모든 조각을 받으면 번호 순서로 연결하고 전체 길이를 확인한 뒤 deliver를 한 번 호출한다. 이후 DONE을 보낸다.
+
+\begin{figure}[t]
+\centering
+\resizebox{\columnwidth}{!}{\begin{tikzpicture}[every node/.style={font=\scriptsize}]
+\node[gfbox] (a) at (0,0){ABSENT};\node[gfbox] (r) at (3,0){RECEIVING};\node[gfbox] (d) at (6,0){DELIVERED};
+\draw[gfarr] (a)--node[above]{시작}(r);\draw[gfarr] (r)--node[above]{전체 수신}(d);
+\node[align=center] at (3,-.9){전체 초기 범위도 재조립 후 전달\\완료 상태의 STATUS에는 DONE 응답};
+\end{tikzpicture}}
+\caption{receiver의 진행 상태와 완료 상태}
+\label{fig:receiver-states}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\fontsize{8.2pt}{10.5pt}\selectfont
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\linewidth}{@{}YYY@{}}
+\toprule
+\textbf{상태} & \textbf{보관 정보} & \textbf{패킷 처리} \\
+\midrule
+ABSENT & 상태 없음 & 초기 DATA 또는 STATUS로 생성 \\
+RECEIVING & 허가 범위, 수신 조각, 복구 정보 & 새 DATA 저장, 추가 허가와 REPAIR 발급 \\
+DELIVERED & 출처, ID, 전체 크기와 조각 수 & 중복 DATA, STATUS에 DONE 응답 \\
+\bottomrule
+\end{tabularx}
+\caption{수신 상태와 완료 처리}
+\label{tab:07-receiver-completion-1}
+\end{table}
+
+
+완료한 메시지의 조각 buffer는 해제하지만 완료 기록은 실험 종료까지 유지한다. 완료 기록은 DONE 유실을 복구하는 데 필요하다. 이 기록이 없으면 sender가 재조회했을 때 receiver가 이미 전달한 메시지를 새 전송으로 오인할 수 있다.
+
+receiver의 제어 전송도 하나의 큐에서 정리한다. 우선순위는 DONE, REPAIR, GRANT 순이다. 지속해서 무한한 복구 요청이 발생하는 경우 신규 허가의 대기 시간 상한을 보장하지 않는다. 동일 메시지에 대한 중복 응답은 합치되, 발송되지 않은 최신 누적 허가나 누락 정보가 사라지지 않도록 한다.
+
+
+
+작은 메시지의 DONE은 최대 100 microseconds의 배치 대기를 시작점으로 사용한다. 같은 목적지와 길이에 대해 실제 완료된 ID의 등차 구간을 BATCH\_DONE으로 표현한다. 제어 큐와 pacing이 있으므로 이 대기 값은 발송 지연의 절대 상한이 아니다. 데이터 배치는 대기 중인 실제 메시지끼리만 합치며 추가 수집 타이머로 애플리케이션 메시지를 기다리지 않는다. 손실된 배치나 완료 응답은 메시지별 STATUS와 REPAIR로도 복구할 수 있다.

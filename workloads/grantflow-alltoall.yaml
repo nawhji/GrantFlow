@@ -1,0 +1,16 @@
+id: grantflow_alltoall
+seed: 1
+drain_s: 5
+flows:
+  - pattern: incast
+    src: "sender*"
+    dst: "receiver*"
+    exclude_self: true
+    direction: allreduce
+    start_s: 1
+    period_s: 1.5
+    rounds: 2
+    burst_bytes: 64000
+    msg_bytes: 64000
+    deadline_s: 2
+events: []

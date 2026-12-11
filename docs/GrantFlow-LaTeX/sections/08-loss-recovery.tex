@@ -1,0 +1,28 @@
+% !TeX root = ../main.tex
+\section{전송과 손실 복구}
+\label{sec:08-loss-recovery}
+\subsection{정상 전송}
+4000-byte 메시지는 DATA 세 개로 분할되어 초기 범위 안에서 전송된다. 최초 허가 왕복을 기다리지 않는다. $N>64$이면 첫 DATA가 길이와 ID를 알리고 receiver가 후속 범위를 허가한다. 초기 전송과 허가 응답은 시간상 겹칠 수 있다.
+
+\begin{figure}[t]\centering
+\resizebox{\columnwidth}{!}{\begin{tikzpicture}[every node/.style={font=\footnotesize}]
+\node[gfbox] at (0,.6){Sender};\node[gfbox] at (6,.6){Receiver};
+\draw[gray] (0,.2)--(0,-3.8);\draw[gray] (6,.2)--(6,-3.8);
+\draw[gfarr] (0,0)--node[above]{초기 DATA 0: ID, 전체 길이, 원본}(6,0);
+\draw[gfarr] (0,-.8)--node[above]{초기 DATA 1--63: 목적지별 pacing}(6,-.8);
+\draw[gfarr] (6,-1.6)--node[above]{GRANT: 예를 들어 end=96}(0,-1.6);
+\draw[gfarr] (0,-2.4)--node[above]{허가된 DATA 64--95, 이후 추가 허가}(6,-2.4);
+\draw[gfarr] (6,-3.2)--node[above]{전체 수신과 전달 후 DONE}(0,-3.2);
+\end{tikzpicture}}
+\caption{초기 전송과 후속 허가. 화살표 간격은 실제 시간 비례가 아니다.}
+\end{figure}
+
+\subsection{누락과 재정렬}
+높은 번호가 먼저 왔다고 즉시 손실을 확정하지 않는다. 경로별 gap 대기 후에도 누락된 조각을 REPAIR로 요청한다. RTT 미관측 초기 범위에는 최소 100 ms의 재정렬 대기를 적용한다. 아직 발송되지 않은 초기 조각을 STATUS만으로 즉시 손실 처리하지 않는다. 초기 tail은 고유 수신 정체가 idle 대기를 넘으면 확인한다.
+
+후속 범위는 허가를 실제로 발송한 시각부터 대기한다. REPAIR는 receiver 관점의 누락이며 유실의 증명은 아니다. sender는 $i<\min(S,G_s)$인 조각만 재전송 큐에 넣는다. 아직 최초 전송하지 않은 번호는 정상 순서에 남긴다. 같은 요청의 중복은 제거하지만 새 repair sequence가 같은 조각을 다시 요청하면 복구할 수 있다.
+
+\subsection{초기 전체 손실과 완료 확인}
+초기 DATA 전체가 유실되면 receiver는 메시지를 모른다. sender의 STATUS가 ID와 전체 길이를 알리면 상태를 생성하고 필요한 초기 누락 조각과 후속 허가를 응답한다. 정상 원본은 받은 DATA 또는 배치 body에서만 얻는다. STATUS의 메타데이터로 원본을 생성하지 않는다.
+
+DONE 유실 후에는 원본을 보관한 sender가 STATUS를 반복한다. 완료 기록을 가진 receiver는 원본을 다시 전달하지 않고 DONE으로 응답한다. 배치 DATA 한 개가 유실되면 여러 메시지가 함께 누락되지만 각각 같은 복구 경로를 갖는다. 중복 배치와 개별 DATA의 혼합도 메시지 ID별 수신 상태로 중복 전달을 막는다.

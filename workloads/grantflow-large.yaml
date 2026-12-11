@@ -1,0 +1,12 @@
+id: grantflow_large
+seed: 3
+drain_s: 8
+flows:
+  - pattern: bulk
+    src: sender0
+    dst: receiver4
+    start_s: 1
+    total_bytes: 3000000
+    msg_bytes: 3000000
+    deadline_s: 5
+events: []

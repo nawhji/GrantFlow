@@ -1,0 +1,32 @@
+% !TeX root = ../main.tex
+\section{초기 범위와 수신자 허가 회계}
+\label{sec:05-receiver-grants}
+메시지 $m$의 조각 수를 $N_m$, 초기 끝을 $u_m=\min(N_m,64)$라 하자. 양 endpoint는 wire v5 규칙으로 초기 범위를 알며, receiver 상태가 없어도 초기 DATA로 상태를 생성할 수 있다. $N_m\le64$인 메시지는 전체가 초기 범위이며 정상 전송에서 GRANT를 요구하지 않는다.
+
+\begin{figure}[t]\centering
+\resizebox{\columnwidth}{!}{\begin{tikzpicture}[every node/.style={font=\footnotesize}]
+\node[gfbox,text width=2.7cm] at (0,0){$0\le i<64$\\초기 범위, 목적지별 pacing};
+\node[gfbox,text width=2.5cm] at (3.3,0){$64\le i<G$\\수신자가 예약한 범위};
+\node[gfbox,text width=1.7cm] at (6.1,0){$G\le i<N$\\아직 전송 불가};
+\end{tikzpicture}}
+\caption{초기 전송과 수신자 예약의 분리. $N>64$인 경우이다.}
+\end{figure}
+
+\subsection{누적 허가와 예약 불변식}
+GRANT의 $G_m$은 여전히 exclusive end이며 $G_m\ge u_m$이다. sender는 최댓값만 유지하므로 중복·역순 GRANT가 허가를 늘려 더하거나 줄이지 않는다. 수신 집합을 $U_m$, 그중 후속 조각 집합을 $V_m=\{i\in U_m:i\ge u_m\}$라 하면 예약은
+\begin{align}
+O_m&=G_m-u_m-|V_m|,\\
+R&=\sum_{m:N_m>64}O_m\le1024.
+\end{align}
+초기 범위는 receiver가 발급한 예약이 아니다. 따라서 초기 DATA 수신으로 예약을 반환하지 않는다. $i\ge u_m$인 고유 DATA만 한 개를 반환한다. 중복 DATA, GRANT 재발송과 REPAIR 자체는 예약량을 바꾸지 않는다. 예를 들어 $u=64,G=96$에서 후속 조각 64와 66만 수신했다면 예약은 $96-64-2=30$이다. 초기 조각을 몇 개 받았는지는 이 수치에 영향을 주지 않는다.
+
+receiver의 배분 목표는 후속 전송이 필요한 source가 하나이면 1024개, 여러 source이면 우선 512개이다. Stage 3에서는 현재 큰 메시지 각각에서 최초 후속 조각 $u_m$의 실제 수신과 grant 왕복 관측을 확인하고, 누락 gap과 복구 요청 이력이 없을 때 768개로 늘릴 수 있다. 같은 source의 큰 메시지가 겹친 busy period에는 512개를 유지한다. 이 겹침 이력은 현재 큰 메시지가 모두 완료된 뒤 초기화한다. 과거 RTT만으로 새 메시지의 목표를 올리지 않는다.
+
+목표 감소가 기존 허가를 취소하지 않으므로 512보다 큰 예약이 일시적으로 남을 수 있다. 항상 유지하는 hard bound는 1024이다. 배분은 source와 그 메시지 사이에서 순환하며 quantum은 32개이다. 예약량은 수신 queue 길이의 측정값이 아니다.
+
+\subsection{허가 손실과 이용률}
+GRANT가 유실되어도 예약을 시간만 보고 회수하지 않는다. sender의 STATUS에는 기존 누적 범위를 다시 응답한다. 허가를 기다리는 동안에도 다른 메시지의 초기·허가된 DATA를 선택할 수 있다.
+
+지속적인 후속 DATA 전송에서 창 $b$와 유효 RTT $T$가 만드는 처리율은 대략 $b\times1500\times8/T$이다. $b=512,T=100$ ms이면 61.44 Mbps이다. 이 근사는 초기 데이터, 초기 burst와 모든 메시지의 절대 속도 상한을 나타내지 않는다. 초기 전송을 허용해도 후속 창의 이용률 한계는 남는다.
+
+Stage 3의 확인된 조건에서 $b=768,T=100$ ms인 같은 근사는 92.16 Mbps이다. 이 값은 창이 유일한 병목인 경우의 근사이며, sender pacing과 링크 경쟁이 남아 있으면 그 속도를 보장하지 않는다.

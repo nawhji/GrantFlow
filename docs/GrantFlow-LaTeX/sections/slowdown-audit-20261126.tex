@@ -1,0 +1,55 @@
+% !TeX root = ../main.tex
+\subsection{2026-11-26 공식 slowdown 재검증: 기준본 유지}
+이 절은 앞의 저장 실험과 구분되는 신규 실행이다. 기존 글꼴, 본문 크기 및 프로토콜 구현은 유지했다. 사용자 보고 Gradescope 점수는 28.611/30이며 slowdown 7.611/9는 측정 slowdown이 아닌 점수다. 실제 제출 소스를 로컬에서 확보하지 못해 현재 파일과 제출본의 동일성은 미확인이다. 계정 접속, commit, push 및 외부 제출은 수행하지 않았다.
+
+기준 파일 SHA-256은 다음과 같다.
+\begin{lstlisting}
+07889246ea1bff46cbe897300070f0cfb2f42c1386755478b73bd1f21338987c
+\end{lstlisting}
+이전 compact snapshot과는 모듈 설명문이 달라 바이트가 다르지만, 설명문을 제거한 AST는 동일하다. 과거 결과는 역사적 비교로만 분리하고 이번 전체 회귀의 양 코드는 새로 실행했다.
+
+\paragraph{비교 목적함수 수정.}
+공식 지표는 각 전체 group ID의 완료 시간/ideal 비율을 산술평균한 \texttt{steps.slowdown.mean}이다. 평가기를 수정하지 않았다. 기존 도구의 같은 round 번호를 flow 사이에 합친 완료 시간은 보조 열로만 유지했다. 알려진 1255 사례에서 이전 v3의 보조 시간 630.3635ms가 compact 515.3595ms로 줄어도 공식 slowdown은 2.4629에서 2.5872로 악화한다. 이번 순위와 채택 판단은 공식 slowdown을 사용한다. 이전 requirements replay의 before가 과거 v3인 점도 확인하여 이번 compact 기준본 비교에 사용하지 않았다.
+
+\paragraph{후보와 검증 분리.}
+독립 변경 다섯 가지(whole compact의 첫 timeout DATA probe, 초기 복구 pacing 우회, rate hint 수명, 진행 증거 기반 gap 대기, RTT 기반 STATUS RTO)를 각각 구현했다. 개발은 20종류 조건과 세 seed의 60개 고유 조건이다. 알려진 회귀의 별칭 재실행 1건은 raw 기록에 남기되 고유 집계에서 제외했다. 추가 크기와 seed 211/307/401의 holdout 60개는 후보 선택 전에 고정하고 선택 후 실행했다. 기존 2257조건은 이미 설계에 쓰인 회귀 자료이며 독립 검증이 아니다. holdout을 본 뒤 고른 후속 seed도 진단 재현으로 별도 표시했다.
+
+선정 후보는 관측 rate hint의 수명만 0.5초에서 1초로 늘렸다. 후보 SHA-256은 다음과 같다.
+\begin{lstlisting}
+9ed5285f2256185154afdeb0cd1b9a72de152f5e640d1ebfe044911add67dbd5
+\end{lstlisting}
+compact DATA probe는 개발 고유 조건의 기존 overhead 통과를 3개 실패로 바꾸어 기각했다. 다른 복구 후보들도 큰 slowdown 후퇴나 새 동시 충족 실패가 있어 조합하지 않았다. 일괄 초기속도 증가나 무조건 복제도 채택하지 않았다.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{lrr}
+\toprule
+새 전체 corpus 결과 & 기준 compact & hint 1초 \\
+\midrule
+전량 전달(영구단절 제외) & 2253/2253 & 2253/2253 \\
+corrupt / duplicates / crash & 0/0/0 & 0/0/0 \\
+세 지표 동시 충족 & 1114/2181 & 1118/2181 \\
+slowdown N/A & 72 & 72 \\
+overhead 초과 & 251 & 251 \\
+\bottomrule
+\end{tabular}
+\caption{ns-3 3.48에서 양 코드 총 4514회 새 실행. 영구단절 대조군 4개와 slowdown N/A 72개는 동시 충족으로 세지 않았다.}
+\end{table}
+
+공식 slowdown 기준 1\% 넘는 개선은 32개, 후퇴는 16개다. 동시 충족 새 통과 4개, 새 실패 0개이며 기존 overhead 통과에서 새 실패는 0개다. 1\%는 기술 통계 구간일 뿐 공식 합격 기준이 아니다. 조건마다 코드 SHA, 기준 SHA, workload card SHA, trace fingerprint, seed, engine SHA 및 simulator 버전을 연결했다. 조건별 평균/최대 완료 시간, group별 결과, overhead 여유와 모든 전이는 원본 비교표에 보존했다.
+
+최악 후퇴는 \texttt{0965-distribution-648ecb8cfb81}에서 slowdown 11.8177에서 17.769로 변한 경우다. 독립 holdout의 1.2MB incast 손실 조건도 seed401에서 7.778\% 악화했다. 이를 본 뒤 선택한 새 seed 10개의 진단 재현에서는 1\% 기준 개선 3개, 후퇴 5개, 그 이내 2개와 새 동시 충족 실패 2개가 나타났다. 같은 seed도 발송 순서가 바뀌면 동일한 패킷의 유실을 보장하지 않는다. 이 자료를 숨겨진 workload 분포나 채점 점수로 환산하지 않는다.
+
+\paragraph{완료 경로와 복구 비용.}
+10개 대표 ns-3 조건에서 offer, DATA 전송/도착, pacing 및 grant 대기, gap, STATUS/REPAIR와 deliver를 추적했다. 로그 cap에 도달하지 않았고 로그 on/off의 공식 지표가 일치했다. 성능 판정은 로그를 끈 후보로 수행했다. 대기 관측을 중복 시간으로 합산하지 않았다. 알려진 회귀의 msg9는 4.000000초 compact DATA 전송 후 전체 유실, 4.220000초 STATUS, 4.270013초 첫 REPAIR 전송 후 유실, 4.420013초 두 번째 REPAIR, 4.470028초 복구 DATA 전송, 4.520424초 deliver 순서다. 4.570434초 DONE 수신까지의 시간은 이미 전달된 메시지의 공식 완료 시간을 늘리지 않는다.
+
+별도 편도 50ms callback 네트워크에서는 중간 gap, tail loss, compact 전체 유실, DONE만 유실, REPAIR/STATUS 유실, 재정렬 및 유한단절을 구분했다. compact 전체 유실은 receiver가 메시지 존재를 몰라 sender STATUS가 필요하다. DONE만 유실한 예는 50ms에 deliver되고 sender 정리만 320ms까지 지속했다. 이 callback 시간은 ns-3 성능 결과가 아니다.
+
+64KB 메시지는 전부 64조각 초기 정책의 영향을 받으며 정상 incast에서 grant 대기 없이 초기 pacing이 관측됐다. framed token/ACK-delay 경로와 달리 compact 및 batch DONE은 rate hint만 제공하고 같은 RTT 표본을 만들지 못한다. 대표 10조건에서는 probe 활성 피드백이 관측되지 않았고 sender rate는 48Mbps였다. receiver의 예약량은 허가 후 미도착 조각 수이며 실제 queue 길이가 아니다. 예약 불변식 및 종료 검사는 통과했으나 이 사실을 숨겨진 전 조건 보장으로 확대하지 않는다.
+
+\paragraph{부호화 ablation과 정확성.}
+저장 coded 결과를 현재 compact에 맞춰 재분석하면 새 통과 321개, 새 실패 53개, 새 overhead 실패 207개이며 전체 overhead 실패는 251개에서 444개로 증가한다. 과거 v3와 비교한 새 실패 48개를 현재 기준 수치로 사용하지 않았다. 별도의 새 개발 실행에서는 선제 parity만 끈 후보와 복구 coding까지 끄고 원본 DATA를 재전송하는 후보를 비교했다. coding을 모두 끈 stream도 많은 속도 개선을 보여 저장 후보의 이득을 coding 하나에 귀속할 수 없었다. 각 변형의 pacing, window, framing 차이를 명시했고 새 overhead 실패 때문에 교체하지 않았다.
+
+기준본과 hint 후보는 각각 기존 pytest 96개 및 callback fault sequence 512개를 새로 통과했다. 전체 새 회귀에서도 영구단절을 제외한 전달, 무결성, 중복 및 crash 실패가 없다. 공개 basic의 새 결과도 두 코드 모두 576/576 전달, slowdown 1.0598, overhead 1.047143이다. 기존 기록의 같은 숫자와 새 실행은 별도 증거로 보관했다.
+
+반복된 slowdown 후퇴와 제한된 독립 개선 근거를 고려하여 현재 \texttt{protocol.py}를 유지한다. 제출용 단일 파일도 위 기준 해시와 바이트가 같다. 새 Gradescope 결과가 없으므로 기존 만점 항목의 유지나 추가 점수, 최적성 또는 전 조건 개선을 확정하지 않는다. 전체 표와 실패 후보, hash, raw 결과, 추적 및 최종 판단은 새 실험 폴더의 \texttt{REPORT.md}, \texttt{decision.json}, \texttt{corpus/}에 있다.

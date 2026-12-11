@@ -4,6 +4,24 @@ Design a transport protocol for one of three scenarios, simulated with ns-3.
 
 The full project spec is on the course website (cs168.io).
 
+## GrantFlow implementation
+
+`protocol.py` contains the GrantFlow datacenter protocol.
+
+The implementation combines receiver grants, paced sending, selective repair,
+compact messages and RTT feedback that allows faster compact bursts after
+healthy delivery observations. Submission requires only `protocol.py`.
+
+- Run the tests with `python -m pytest -q` (112 tests passed for this revision).
+- Custom workloads are in `workloads/`.
+- The current design and evaluation source is in `docs/GrantFlow-LaTeX/`;
+  compile `main.tex` with XeLaTeX.
+- Historical validation tools are in `tools/`. Replay tools require their
+  original local experiment archives under `runs/`, which are not versioned.
+
+Final protocol SHA-256:
+`87218a160144efc95f66143adc236fcd47a6eb18a646a715da9b2c053759a11f`.
+
 ## Setup
 
 You need git, Python 3.10 or newer, a C++ compiler, CMake 3.25 or newer,

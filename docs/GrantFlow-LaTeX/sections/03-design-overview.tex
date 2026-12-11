@@ -1,0 +1,34 @@
+% !TeX root = ../main.tex
+\section{재설계 원리와 구현 구조}
+\label{sec:03-design-overview}
+v2의 큰 메시지는 REQUEST, GRANT, DATA의 순서로 시작했다. 다른 rack까지 전파가 50 ms이면 작은 다중 조각 메시지에도 약 150 ms가 필요했다. 또한 단일 메시지마다 DATA와 DONE을 보내므로 무재시도 wire 비용이 원본 길이보다 96 bytes 컸다. v3는 이 두 비용을 별개의 구조 변경으로 줄였고, 현재 v5는 그 전송 구조를 유지하면서 공통 헤더와 compact 복구 제어의 크기를 줄인다.
+
+\begin{table}[t]\centering\small
+\begin{tabularx}{\linewidth}{@{}lY@{}}\toprule
+기능 & v3에서 유지한 v5 규칙 \\ \midrule
+초기 전송 & 처음 $u=\min(N,64)$개 조각은 허가 없이 전송 \\
+초기 속도 & 목적지별 10 Mbps 시작, 수신자 조언으로 조정 \\
+후속 전송 & $i\ge u$인 조각은 누적 GRANT 안에서만 최초 전송 \\
+준비 큐 & 초기 목적지 시계가 막히면 다른 준비 메시지 선택 \\
+작은 메시지 & 같은 목적지·크기의 실제 대기 메시지를 배치 \\
+완료 확인 & 독립 메시지 ID와 원본은 개별적으로 유지 \\
+\bottomrule\end{tabularx}
+\caption{기동 지연과 고정 비용을 줄이는 독립된 규칙}
+\end{table}
+
+\begin{figure}[t]\centering
+\resizebox{\columnwidth}{!}{\begin{tikzpicture}[every node/.style={font=\footnotesize}]
+\node[gfbox,text width=2.6cm] (a) at (0,0){Sender\\원본·준비 큐\\목적지별 초기 시계};
+\node[gfbox,text width=2.6cm] (b) at (6,0){Receiver\\후속 허가 예약\\재조립·완료 기록};
+\draw[gfarr] (a.north east) to[bend left=20] node[above,align=center]{초기 DATA: 메시지 존재도 알림\\허가된 후속 DATA / BATCH DATA} (b.north west);
+\draw[gfarr] (b.south west) to[bend left=20] node[below,align=center]{GRANT: 후속 허가와 수신량\\REPAIR / DONE / BATCH DONE} (a.south east);
+\end{tikzpicture}}
+\caption{최초 DATA가 시작 알림을 겸하는 endpoint 구조}
+\end{figure}
+
+초기 속도 제한은 한 sender에서 같은 목적지로 향하는 모든 메시지가 공유한다. 메시지마다 독립된 10 Mbps를 부여하지 않는다. 관측 전 9개 sender의 초기 성분 합은 90 Mbps이다. 완료 전에도 다중 조각 메시지의 진행을 알려 초기 rate 갱신이 완료 응답을 기다리지 않게 한다. 수신자 조언은 최근 실제 source 수를 반영하여 고정 10 Mbps가 지속 트래픽의 병목이 되는 것을 줄인다. 미래의 source 도착까지 아는 정보는 아니다. 이는 이미 허가한 후속 DATA와 제어까지 포함한 전체 혼잡 부재의 증명은 아니다. 후속 DATA에는 기존 receiver 예산과 sender pacing을 적용한다.
+
+\subsection{계획서와 변경한 설계 선택}
+수신자 제어, 다른 목적지로 전송 지속, 순환 선택, pacing 및 선택적 복구는 Stage 1의 방향을 유지한다 \citep{plan}. 다만 큰 메시지의 모든 최초 DATA가 허가를 기다린다는 규칙은 폐기했다. 초기 64개 조각의 예외와 배치는 구현 단계의 재설계이며 Stage 1에 이미 제안된 것으로 서술하지 않는다.
+
+GRANT의 허가 끝, 고유 수신량, 전송률 관측 및 DONE은 독립된 의미를 유지한다. 배치도 메시지의 경계나 ID를 없애지 않는다. 라운드 ID, 미래 일정이나 평가기 payload를 참조하지 않으며, 각 수신 원본은 실제 수신한 wire 바이트에서만 얻는다.

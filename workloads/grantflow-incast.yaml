@@ -1,0 +1,15 @@
+id: grantflow_incast
+seed: 31
+drain_s: 8
+flows:
+  - pattern: incast
+    src: "sender*"
+    dst: receiver4
+    exclude_self: true
+    start_s: 1
+    period_s: 2
+    rounds: 2
+    burst_bytes: 256000
+    msg_bytes: 256000
+    deadline_s: 4
+events: []

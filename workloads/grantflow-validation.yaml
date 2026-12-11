@@ -1,0 +1,37 @@
+id: grantflow_validation
+seed: 7
+drain_s: 8
+
+flows:
+  # Three 64 KB messages per pair, two overlapping all-to-all rounds.
+  - pattern: incast
+    src: "sender*"
+    dst: "receiver*"
+    exclude_self: true
+    direction: allreduce
+    start_s: 1.0
+    period_s: 1.5
+    rounds: 2
+    burst_bytes: 192000
+    msg_bytes: 64000
+    deadline_s: 4
+  # A small-message fast path while the same sender has large transfers.
+  - pattern: bulk
+    src: sender0
+    dst: receiver4
+    start_s: 1.1
+    total_bytes: 5600
+    msg_bytes: 1400
+    deadline_s: 2
+
+events:
+  # Exercise loss of both data and reverse-path control packets.
+  - t_s: 0.95
+    kind: loss_burst
+    target: "rack*-spine"
+    loss_pct: 5
+    duration_s: 1.5
+  - t_s: 1.2
+    kind: blackout
+    target: rack1-receiver4
+    duration_s: 0.3
